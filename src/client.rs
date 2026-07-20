@@ -23,6 +23,8 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use io_email::client::EmailClientStd;
 #[cfg(feature = "maildir")]
 use io_email::maildir::client::MaildirClient;
+#[cfg(feature = "maildir")]
+use io_maildir::flag::KeywordHeader;
 #[cfg(feature = "m2dir")]
 use io_email::m2dir::client::M2dirClient;
 #[cfg(feature = "jmap")]
@@ -30,6 +32,8 @@ use secrecy::ExposeSecret;
 #[cfg(any(feature = "imap", feature = "jmap"))]
 use url::{ParseError, Url};
 
+#[cfg(feature = "maildir")]
+use crate::config::KeywordHeaderConfig;
 #[cfg(feature = "jmap")]
 use crate::config::JmapAuthConfig;
 use crate::config::SideConfig;
@@ -112,6 +116,18 @@ pub fn open(config: SideConfig) -> Result<EmailClientStd> {
             let mut client = MaildirClient::new(config.root.to_string_lossy().into_owned());
             if let Some(mp) = config.maildir_plus {
                 client.inner.maildir_plus = mp;
+            }
+            if let Some(dovecot) = config.dovecot_keywords {
+                client.inner.dovecot_keywords = dovecot;
+            }
+            if let Some(header) = config.keywords_header {
+                client.inner.keywords_header = Some(match header {
+                    KeywordHeaderConfig::XKeywords => KeywordHeader::XKeywords,
+                    KeywordHeaderConfig::XLabel => KeywordHeader::XLabel,
+                });
+            }
+            if let Some(inbox) = config.maildirpp_inbox {
+                client.inner.maildirpp_inbox = inbox;
             }
             Ok(EmailClientStd::new().with_maildir(client))
         }

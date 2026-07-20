@@ -134,6 +134,9 @@ fn prompt_side(
             Ok(SideConfig::Maildir(MaildirConfig {
                 root: PathBuf::from(root),
                 maildir_plus: c.maildir_plus,
+                dovecot_keywords: c.dovecot_keywords,
+                keywords_header: c.keywords_header,
+                maildirpp_inbox: c.maildirpp_inbox.clone(),
                 mailbox: c.mailbox,
                 flag: c.flag,
                 message: c.message,

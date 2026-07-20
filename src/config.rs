@@ -306,7 +306,38 @@ side_config! {
         /// the io-maildir default (strict Maildir) in place.
         #[serde(default)]
         pub maildir_plus: Option<bool>,
+        /// Persist arbitrary IMAP keywords in a per-folder
+        /// `dovecot-keywords` sidecar. Without this (or `keywords_header`)
+        /// keywords that don't map to a standard Maildir flag letter are
+        /// dropped on the round-trip, and a no-change re-sync then plans
+        /// to remove them upstream. `None` leaves the io-maildir default
+        /// (off).
+        #[serde(default)]
+        pub dovecot_keywords: Option<bool>,
+        /// Persist arbitrary IMAP keywords inline via a message header
+        /// (`x-keywords` or `x-label`) instead of the dovecot sidecar.
+        /// Same keyword-loss motivation as `dovecot_keywords`. `None`
+        /// leaves the io-maildir default (no header).
+        #[serde(default)]
+        pub keywords_header: Option<KeywordHeaderConfig>,
+        /// Maildir++ INBOX identity. neverest's canonical mailbox name is
+        /// `Inbox`, but io-maildir defaults this to `INBOX`; the mismatch
+        /// makes the mailbox diff misread INBOX as locally-deleted and
+        /// plan to delete it remotely. Align it (e.g. to `Inbox`) when
+        /// running with `maildir_plus`. `None` leaves the io-maildir
+        /// default (`INBOX`).
+        #[serde(default)]
+        pub maildirpp_inbox: Option<String>,
     }
+}
+
+/// TOML surface for io-maildir's inline keyword-header choice; mapped to
+/// `io_maildir::flag::KeywordHeader` in the client.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum KeywordHeaderConfig {
+    XKeywords,
+    XLabel,
 }
 
 side_config! {
