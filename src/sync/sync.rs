@@ -225,7 +225,7 @@ fn update_snapshot_from_hunk(
 pub fn run(
     account_name: impl Into<String>,
     account_config: &AccountConfig,
-    mut pool: Pool,
+    pool: &mut Pool,
     mailbox_filter: Option<MailboxFilter>,
     dry_run: bool,
 ) -> Result<SyncReport> {

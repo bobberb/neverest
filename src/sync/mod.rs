@@ -25,5 +25,6 @@ pub mod hunk;
 pub mod pool;
 pub mod report;
 pub mod state;
+pub mod watch;
 
 pub use sync::*;

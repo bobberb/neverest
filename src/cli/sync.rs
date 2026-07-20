@@ -21,6 +21,7 @@
 use std::{
     fs::{File, TryLockError},
     path::PathBuf,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
@@ -68,6 +69,54 @@ pub struct SyncCommand {
     /// `--include-mailbox` entries when set.
     #[arg(long)]
     pub reset: bool,
+
+    /// Keep running after the first sync: IDLE-watch the hot mailboxes
+    /// for near-instant reaction plus a periodic full-sync fallback.
+    /// Credentials load once at startup and the process stays alive.
+    #[arg(long)]
+    pub watch: bool,
+
+    /// Full-sync fallback period in watch mode (e.g. `30s`, `5m`, `1h`,
+    /// or a plain number of seconds). Covers every configured mailbox.
+    #[arg(long, value_name = "DURATION", default_value = "5m")]
+    #[arg(value_parser = parse_duration)]
+    pub interval: Duration,
+
+    /// Mailbox to IDLE-watch in watch mode (repeatable). Defaults to
+    /// `INBOX`. Watched mailboxes react near-instantly; all others are
+    /// covered by the interval fallback.
+    #[arg(long, value_name = "MAILBOX", action = ArgAction::Append)]
+    pub watch_mailbox: Vec<String>,
+}
+
+/// Parses a simple duration: a bare integer is seconds, or an integer
+/// suffixed with `s`/`m`/`h`/`d`. Hand-rolled to avoid a new crate.
+fn parse_duration(raw: &str) -> Result<Duration, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("empty duration".into());
+    }
+
+    let (digits, unit_secs) = match raw.strip_suffix(['s', 'S']) {
+        Some(rest) => (rest, 1),
+        None => match raw.strip_suffix(['m', 'M']) {
+            Some(rest) => (rest, 60),
+            None => match raw.strip_suffix(['h', 'H']) {
+                Some(rest) => (rest, 60 * 60),
+                None => match raw.strip_suffix(['d', 'D']) {
+                    Some(rest) => (rest, 60 * 60 * 24),
+                    None => (raw, 1),
+                },
+            },
+        },
+    };
+
+    let value: u64 = digits
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid duration `{raw}`"))?;
+
+    Ok(Duration::from_secs(value * unit_secs))
 }
 
 impl SyncCommand {
@@ -128,12 +177,31 @@ impl SyncCommand {
         }
 
         let s = Spinner::start("Opening worker pool…");
-        let pool = Pool::open(account_config.left.clone(), account_config.right.clone())?;
+        let mut pool = Pool::open(account_config.left.clone(), account_config.right.clone())?;
         s.success(format!(
             "Opened worker pool ({} left, {} right)",
             pool.left.len(),
             pool.right.len()
         ));
+
+        if self.watch {
+            // NOTE: the `_sync_lock` flock guard lives until the end of
+            // this function, so it stays held for the whole watch
+            // lifetime (released on FD close when watch::run returns).
+            let hot = if self.watch_mailbox.is_empty() {
+                vec!["INBOX".to_string()]
+            } else {
+                self.watch_mailbox.clone()
+            };
+            return sync::watch::run(
+                &name,
+                &account_config,
+                &mut pool,
+                &hot,
+                self.interval,
+                self.dry_run,
+            );
+        }
 
         let cli_filter = if !self.include_mailbox.is_empty() {
             Some(MailboxFilter::Include(self.include_mailbox.clone()))
@@ -145,7 +213,7 @@ impl SyncCommand {
             None
         };
 
-        let report = sync::run(&name, &account_config, pool, cli_filter, self.dry_run)?;
+        let report = sync::run(&name, &account_config, &mut pool, cli_filter, self.dry_run)?;
 
         printer.out(report)
     }
