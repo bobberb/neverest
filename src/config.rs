@@ -76,6 +76,7 @@ macro_rules! side_accessor {
                 Self::Imap(c) => c.$name,
                 Self::Jmap(c) => c.$name,
                 Self::M2dir(c) => c.$name,
+                Self::Maildir(c) => c.$name,
             }
         }
     };
@@ -162,6 +163,7 @@ pub enum SideConfig {
     Imap(ImapConfig),
     Jmap(JmapConfig),
     M2dir(M2dirConfig),
+    Maildir(MaildirConfig),
 }
 
 impl SideConfig {
@@ -291,6 +293,19 @@ side_config! {
     pub struct M2dirConfig {
         #[serde(deserialize_with = "shell_expanded_path")]
         pub root: PathBuf,
+    }
+}
+
+side_config! {
+    #[derive(Clone, Debug, Deserialize, Serialize)]
+    #[serde(rename_all = "kebab-case", deny_unknown_fields)]
+    pub struct MaildirConfig {
+        #[serde(deserialize_with = "shell_expanded_path")]
+        pub root: PathBuf,
+        /// Opt into the Maildir++ dotted-folder layout. `None` leaves
+        /// the io-maildir default (strict Maildir) in place.
+        #[serde(default)]
+        pub maildir_plus: Option<bool>,
     }
 }
 

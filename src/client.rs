@@ -21,6 +21,8 @@ use anyhow::{Result, bail};
 #[cfg(feature = "jmap")]
 use base64::{Engine, prelude::BASE64_STANDARD};
 use io_email::client::EmailClientStd;
+#[cfg(feature = "maildir")]
+use io_email::maildir::client::MaildirClient;
 #[cfg(feature = "m2dir")]
 use io_email::m2dir::client::M2dirClient;
 #[cfg(feature = "jmap")]
@@ -105,6 +107,14 @@ pub fn open(config: SideConfig) -> Result<EmailClientStd> {
             let client = M2dirClient::new(config.root.to_string_lossy().into_owned());
             Ok(EmailClientStd::new().with_m2dir(client))
         }
+        #[cfg(feature = "maildir")]
+        SideConfig::Maildir(config) => {
+            let mut client = MaildirClient::new(config.root.to_string_lossy().into_owned());
+            if let Some(mp) = config.maildir_plus {
+                client.inner.maildir_plus = mp;
+            }
+            Ok(EmailClientStd::new().with_maildir(client))
+        }
         #[allow(unreachable_patterns)]
         _ => bail!("Side requires a backend feature that is not compiled in"),
     }
@@ -117,6 +127,14 @@ pub fn init(config: SideConfig) -> Result<EmailClientStd> {
     if let SideConfig::M2dir(config) = &config {
         let client = M2dirClient::new(config.root.to_string_lossy().into_owned());
         client.inner.init_store()?;
+    }
+
+    // io-maildir has no store-init primitive (its coroutines create
+    // cur/new/tmp on demand); just ensure the root exists so a fresh
+    // `init` against a non-existent path succeeds.
+    #[cfg(feature = "maildir")]
+    if let SideConfig::Maildir(config) = &config {
+        std::fs::create_dir_all(&config.root)?;
     }
 
     open(config)

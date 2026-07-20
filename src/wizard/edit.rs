@@ -36,7 +36,8 @@ use pimalaya_cli::{
 use crate::{
     config::{
         AccountConfig, Config, FlagSidePermissions, ImapConfig, JmapAuthConfig, JmapConfig,
-        M2dirConfig, MailboxSidePermissions, MessageSidePermissions, SaslConfig, SideConfig,
+        M2dirConfig, MaildirConfig, MailboxSidePermissions, MessageSidePermissions, SaslConfig,
+        SideConfig,
     },
     wizard::account::{imap_to_config, jmap_to_config},
 };
@@ -125,6 +126,20 @@ fn prompt_side(
                 pool_size: c.pool_size,
             }))
         }
+        Some(SideConfig::Maildir(c)) => {
+            let root = prompt::text(
+                format!("{label} maildir store root:"),
+                Some(c.root.display().to_string()),
+            )?;
+            Ok(SideConfig::Maildir(MaildirConfig {
+                root: PathBuf::from(root),
+                maildir_plus: c.maildir_plus,
+                mailbox: c.mailbox,
+                flag: c.flag,
+                message: c.message,
+                pool_size: c.pool_size,
+            }))
+        }
         None => {
             let default_root = format!("~/Mail/{account_name}-{label}");
             let root = prompt::text(format!("{label} m2dir store root:"), Some(default_root))?;
@@ -150,6 +165,7 @@ fn side_email(side: &SideConfig) -> Option<String> {
             _ => None,
         },
         SideConfig::M2dir(_) => None,
+        SideConfig::Maildir(_) => None,
     }
 }
 
